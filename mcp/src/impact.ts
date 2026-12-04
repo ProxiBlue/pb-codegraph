@@ -34,6 +34,7 @@ import type Database from 'better-sqlite3';
 import { openReadOnlyDb } from './db.ts';
 import type { Registry } from './registry.ts';
 import { resolveSymbolNode, NODE_COLUMNS, type ResolvedNode } from './resolve-symbol.ts';
+import { attachTicketRefs } from './ticket-refs.ts';
 import { readAugmenterMarker, readCurrentFilesIndexedAt, type AugmenterStatus } from './augmenter-marker.ts';
 
 export const IMPACT_MAX_DEPTH = 4;
@@ -60,6 +61,8 @@ export interface ImpactNode {
   start_line: number;
   end_line: number;
   signature: string | null;
+  /** Ticket refs (#NNN) parsed from this node's docblock; project code only, omitted when none. See ticket-refs.ts. */
+  ticket_refs?: string[];
 }
 
 export interface ImpactResultRow {
@@ -268,9 +271,12 @@ export function getImpact(registry: Registry, options: GetImpactOptions): GetImp
           (resultsByDepth[row.depth] ??= []).push(row);
         }
 
+        const rootNode = toImpactNode(repoName, nodeRow);
+        attachTicketRefs(db, [rootNode, ...cappedRows.map((r) => r.node)]);
+
         results.push({
           repo: repoName,
-          node: toImpactNode(repoName, nodeRow),
+          node: rootNode,
           augmenter_status: marker.status,
           non_authoritative: marker.status === 'stale',
           results_by_depth: resultsByDepth,

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — 2026-12-03
+
+- **Ticket refs on nodes.** `find_symbol`, `context`, `impact` and `query` results now carry
+  `ticket_refs` (`#465`, `GH #465`, `GITHUB_465`, parsed from the node's docblock) on project-code
+  nodes that cite tickets, so a blast radius shows why each affected plugin or observer exists.
+  Parsed at query time from the docstring column codegraph already stores, so no reindex or schema
+  change is needed. `vendor/` paths are skipped (upstream issue numbers). The field is omitted when
+  a node has no refs. See `mcp/src/ticket-refs.ts`.
+- **`symbols_for_ticket` query template.** `{ ticket: "494" }` lists the project code whose
+  docblock cites that ticket. Documented in `docs/query-cookbook.md`.
+- Idea credit: Graphify (Graphify-Labs/graphify, Apache-2.0) links rationale comments to code. This
+  is our own smaller version, with no code taken from it.
+
 ## 0.2.0 — 2026-07-31
 
 Deterministic codegraph engine, alongside the existing v0.1.0 LLM-driven impact check.

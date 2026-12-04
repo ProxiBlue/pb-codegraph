@@ -53,7 +53,8 @@ export function createServer(): McpServer {
       description:
         'Exact qualified_name/name lookup first, then FTS5 nodes_fts match (ranked), across a named ' +
         'repo or (when repo is omitted) every registered repo. Includes minted magento nodes ' +
-        '(event/route/template/external). Results are tagged with repo and match_type (exact|fts).',
+        '(event/route/template/external). Results are tagged with repo and match_type (exact|fts).' +
+        ' Project-code nodes carry ticket_refs (#NNN from their docblock) when they cite tickets; look those up in pb-graphiti for the why.',
       inputSchema: {
         name: z.string().min(1).describe('Symbol name or qualified_name to search for'),
         repo: z.string().optional().describe('Registered repo name to restrict the search to; omit to search all'),
@@ -78,7 +79,8 @@ export function createServer(): McpServer {
         'Resolves symbol (id, qualified_name, name, or FTS best match) then returns the node plus its ' +
         'one-hop neighbors in both directions across every edge kind (native and magento: preference_for, ' +
         'wraps, observes, renders, references), grouped by edge kind, with edge metadata (sortOrder, area, ' +
-        'event, reason) parsed and surfaced.',
+        'event, reason) parsed and surfaced.' +
+        ' Project-code nodes carry ticket_refs (#NNN from their docblock) when they cite tickets; look those up in pb-graphiti for the why.',
       inputSchema: {
         symbol: z.string().min(1).describe('Symbol id, qualified_name, or name to get context for'),
         repo: z.string().optional().describe('Registered repo name to restrict the lookup to; omit to search all'),
@@ -105,7 +107,8 @@ export function createServer(): McpServer {
         'grouped by depth with an edge-kind path per result. direction=dependencies follows outgoing edges, ' +
         'dependents follows incoming edges, both (default) unions them. A stale augmenter marker (codegraph ' +
         'reindexed since the last augment run) produces a LOUD top-level warning and non_authoritative per-repo ' +
-        'flag; set strict:true (or env PB_CODEGRAPH_STRICT_STALENESS=1) to refuse instead of warn.',
+        'flag; set strict:true (or env PB_CODEGRAPH_STRICT_STALENESS=1) to refuse instead of warn.' +
+        ' Project-code nodes carry ticket_refs (#NNN from their docblock) when they cite tickets; look those up in pb-graphiti for the why.',
       inputSchema: {
         symbol: z.string().min(1).describe('Symbol id, qualified_name, or name to compute impact for'),
         repo: z.string().optional().describe('Registered repo name to restrict the lookup to; omit to search all'),
@@ -150,7 +153,9 @@ export function createServer(): McpServer {
       description:
         `Runs one of the named templates (${QUERY_TEMPLATE_NAMES.join(', ')}) against a repo or every registered ` +
         'repo — never raw SQL. See docs/query-cookbook.md for each template\'s params and its mapping from the old ' +
-        'legacy graph query it replaces.',
+        'legacy graph query it replaces. symbols_for_ticket {ticket:"494"} lists the project code whose docblock ' +
+        'cites that ticket.' +
+        ' Project-code nodes carry ticket_refs (#NNN from their docblock) when they cite tickets; look those up in pb-graphiti for the why.',
       inputSchema: {
         template: z.enum(QUERY_TEMPLATE_NAMES).describe('Named query template to run'),
         params: z.record(z.string(), z.unknown()).describe('Template-specific params (see docs/query-cookbook.md)'),

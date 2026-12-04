@@ -136,6 +136,22 @@ an existing playbook query. The nearest LBUG-era approximation was a manual
 `MATCH (n) WHERE NOT ()-->(n) RETURN n` run ad hoc, never a named/reusable
 query.
 
+## `symbols_for_ticket`
+
+**Params:** `{ ticket: string }`: a ticket number in any of the forms the
+code uses: `"494"`, `"#494"`, `"GH #494"`, `"GITHUB_494"`.
+
+**Returns:** project-code nodes whose docblock cites that ticket, ordered by
+file and line, with `edge_kind: "ticket_ref"` and `metadata: { ticket: "#494" }`.
+It is the reverse of the `ticket_refs` attribute that `find_symbol`, `context`,
+`impact` and every `query` row carry (see `mcp/src/ticket-refs.ts` for the
+parse rules). `vendor/` paths are skipped: a `#123` in third-party code is an
+upstream issue, not this project's ticket. Use it for "what exists because of
+#494?". The ticket's own discussion lives in pb-graphiti (ingested GitHub
+issues): pb-codegraph owns the structure, pb-graphiti owns the why.
+
+**Legacy graph query:** none. New in pb-codegraph (2026-12).
+
 ## `impact` vs `query` — when to use which
 
 `impact(symbol, ...)` is the general recursive (depth<=4) traversal tool —

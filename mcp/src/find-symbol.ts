@@ -13,6 +13,7 @@
 // working.
 import type Database from 'better-sqlite3';
 import { openReadOnlyDb } from './db.ts';
+import { attachTicketRefs } from './ticket-refs.ts';
 import type { Registry } from './registry.ts';
 
 // Hard cap on returned results — "no silent truncation" (code-standards.md):
@@ -33,6 +34,8 @@ export interface SymbolResult {
   start_line: number;
   end_line: number;
   signature: string | null;
+  /** Ticket refs (#NNN) parsed from this node's docblock; project code only, omitted when none. See ticket-refs.ts. */
+  ticket_refs?: string[];
 }
 
 export interface RepoQueryError {
@@ -143,11 +146,14 @@ export function findSymbol(registry: Registry, options: FindSymbolOptions): Find
         exact = findExactMatches(db, query);
         const exactIds = new Set(exact.map((row) => row.id));
         fts = findFtsMatches(db, query, exactIds);
+        const repoExact = exact.map((row) => toSymbolResult(row, repoName, 'exact'));
+        const repoFts = fts.map((row) => toSymbolResult(row, repoName, 'fts'));
+        attachTicketRefs(db, [...repoExact, ...repoFts]);
+        exactResults.push(...repoExact);
+        ftsResults.push(...repoFts);
       } finally {
         db.close();
       }
-      for (const row of exact) exactResults.push(toSymbolResult(row, repoName, 'exact'));
-      for (const row of fts) ftsResults.push(toSymbolResult(row, repoName, 'fts'));
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       errors.push({ repo: repoName, error: reason });

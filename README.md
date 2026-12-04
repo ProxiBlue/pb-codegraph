@@ -104,6 +104,8 @@ Two pieces, both in this repo:
 
 An MCP shim exposes it all as deterministic, read-only tools (`find_symbol`, `context`, `impact`, `query`) that the `impact-check` command calls when an index is present.
 
+Nodes from your own code also carry `ticket_refs`: the ticket numbers (`#465`, `GH #465`, `GITHUB_465`) their docblocks cite. That way an impact result shows which ticket each affected plugin or observer exists for, without opening the files. The `symbols_for_ticket` query template is the reverse lookup. Refs are parsed at query time from the docblocks the index already stores, so no reindex is needed. `vendor/` code is skipped. Rules: [`mcp/src/ticket-refs.ts`](mcp/src/ticket-refs.ts); template: [`docs/query-cookbook.md`](docs/query-cookbook.md).
+
 Vendored-code note: the XML parsers and path resolvers under `augmenter/src/parsers/` and `augmenter/src/resolvers/` are adapted from an earlier project of the author's (originally MIT, relicensed Apache-2.0 with consent — see `NOTICE`). Everything else is new.
 
 ## Dependencies

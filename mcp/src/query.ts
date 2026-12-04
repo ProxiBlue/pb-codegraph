@@ -9,6 +9,7 @@ import { openReadOnlyDb } from './db.ts';
 import type { Registry } from './registry.ts';
 import { resolveSymbolNode, NODE_COLUMNS, type ResolvedNode } from './resolve-symbol.ts';
 import { PROVENANCE } from '../../augmenter/src/writer/sqlite-writer.ts';
+import { attachTicketRefs, isThirdPartyPath, parseTicketRefs } from './ticket-refs.ts';
 
 export const QUERY_TEMPLATE_NAMES = [
   'callers_of',
@@ -17,6 +18,7 @@ export const QUERY_TEMPLATE_NAMES = [
   'routes_to',
   'preferences_for',
   'dead_symbols',
+  'symbols_for_ticket',
 ] as const;
 export type QueryTemplateName = (typeof QUERY_TEMPLATE_NAMES)[number];
 
@@ -49,6 +51,8 @@ export interface QueryNode {
   start_line: number;
   end_line: number;
   signature: string | null;
+  /** Ticket refs (#NNN) parsed from this node's docblock; project code only, omitted when none. See ticket-refs.ts. */
+  ticket_refs?: string[];
 }
 
 export interface QueryResultRow {
@@ -314,6 +318,49 @@ function deadSymbols(db: Database.Database, _params: Record<string, unknown>): E
   }));
 }
 
+/**
+ * symbols_for_ticket: the project code whose docblock cites a ticket — the
+ * reverse of the `ticket_refs` every node carries (see ticket-refs.ts).
+ * Params: { ticket: "494" | "#494" | "GH #494" | "GITHUB_494" }. Third-party
+ * vendor/ code is skipped (its #NNN are upstream issues). New in
+ * pb-codegraph, no legacy graph-query equivalent. Answers "what exists
+ * because of #494?"; the ticket's own discussion lives in pb-graphiti.
+ */
+function symbolsForTicket(db: Database.Database, params: Record<string, unknown>): EdgeJoinRow[] {
+  const raw = requireStringParam(params, 'ticket', 'symbols_for_ticket');
+  const m = /^(?:GH\s?#|GITHUB_|#)?(\d{1,6})$/i.exec(raw.trim());
+  if (!m) {
+    throw new QueryValidationError(
+      `pb-codegraph: query template "symbols_for_ticket" needs a ticket number like "494" or "#494" (got ${JSON.stringify(raw)})`,
+    );
+  }
+  const ref = `#${Number(m[1])}`;
+  const digits = String(Number(m[1]));
+  const rows = db
+    .prepare(
+      `SELECT ${NODE_COLUMNS}, docstring
+       FROM nodes
+       WHERE docstring LIKE '%' || ? || '%'
+       ORDER BY file_path, start_line`,
+    )
+    .all(digits) as (ResolvedNode & { docstring: string })[];
+  return rows
+    .filter((r) => !isThirdPartyPath(r.file_path) && parseTicketRefs(r.docstring).includes(ref))
+    .map((r) => ({
+      direction: 'outgoing' as const,
+      edge_kind: 'ticket_ref',
+      metadata: JSON.stringify({ ticket: ref }),
+      n_id: r.id,
+      n_kind: r.kind,
+      n_name: r.name,
+      n_qualified_name: r.qualified_name,
+      n_file_path: r.file_path,
+      n_start_line: r.start_line,
+      n_end_line: r.end_line,
+      n_signature: r.signature,
+    }));
+}
+
 const TEMPLATES: Record<QueryTemplateName, (db: Database.Database, params: Record<string, unknown>) => EdgeJoinRow[]> = {
   callers_of: callersOf,
   wired_plugins_on: wiredPluginsOn,
@@ -321,6 +368,7 @@ const TEMPLATES: Record<QueryTemplateName, (db: Database.Database, params: Recor
   routes_to: routesTo,
   preferences_for: preferencesFor,
   dead_symbols: deadSymbols,
+  symbols_for_ticket: symbolsForTicket,
 };
 
 export function runQuery(registry: Registry, options: RunQueryOptions): RunQueryResult {
@@ -347,21 +395,20 @@ export function runQuery(registry: Registry, options: RunQueryOptions): RunQuery
 
     try {
       const db = openReadOnlyDb(entry.db_path);
-      let edgeRows: EdgeJoinRow[];
       try {
-        edgeRows = run(db, params);
+        const edgeRows = run(db, params);
+        const totalMatches = edgeRows.length;
+        const truncated = totalMatches > QUERY_RESULT_CAP;
+        const capped = truncated ? edgeRows.slice(0, QUERY_RESULT_CAP) : edgeRows;
+        const rows = toRows(repoName, capped);
+        attachTicketRefs(
+          db,
+          rows.map((r) => r.node),
+        );
+        results.push({ repo: repoName, rows, truncated, total_matches: totalMatches });
       } finally {
         db.close();
       }
-      const totalMatches = edgeRows.length;
-      const truncated = totalMatches > QUERY_RESULT_CAP;
-      const capped = truncated ? edgeRows.slice(0, QUERY_RESULT_CAP) : edgeRows;
-      results.push({
-        repo: repoName,
-        rows: toRows(repoName, capped),
-        truncated,
-        total_matches: totalMatches,
-      });
     } catch (err) {
       if (err instanceof QueryValidationError && repo) {
         // A single explicitly-named repo with a validation failure (e.g.

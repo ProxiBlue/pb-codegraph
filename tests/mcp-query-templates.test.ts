@@ -61,7 +61,15 @@ test('it executes each documented query template against the fixture', { timeout
     // Sanity: the 6 templates named in the task are exactly what the module exports.
     assert.deepEqual(
       [...QUERY_TEMPLATE_NAMES].sort(),
-      ['callers_of', 'dead_symbols', 'observers_of_event', 'preferences_for', 'routes_to', 'wired_plugins_on'].sort(),
+      [
+        'callers_of',
+        'dead_symbols',
+        'observers_of_event',
+        'preferences_for',
+        'routes_to',
+        'symbols_for_ticket',
+        'wired_plugins_on',
+      ].sort(),
     );
 
     const callers = runQuery(registry, { template: 'callers_of', params: { symbol: CLASS_FOO_ID }, repo: 'fixture_repo' });

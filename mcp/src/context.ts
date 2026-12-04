@@ -11,6 +11,7 @@
 // pass either a find_symbol result's id, its qualified_name, or a bare name.
 import type Database from 'better-sqlite3';
 import { openReadOnlyDb } from './db.ts';
+import { attachTicketRefs } from './ticket-refs.ts';
 import type { Registry } from './registry.ts';
 import { resolveSymbolNode, NODE_COLUMNS } from './resolve-symbol.ts';
 
@@ -24,6 +25,8 @@ export interface ContextNode {
   start_line: number;
   end_line: number;
   signature: string | null;
+  /** Ticket refs (#NNN) parsed from this node's docblock; project code only, omitted when none. See ticket-refs.ts. */
+  ticket_refs?: string[];
 }
 
 export type EdgeDirection = 'outgoing' | 'incoming';
@@ -140,21 +143,20 @@ export function getContext(registry: Registry, options: GetContextOptions): GetC
         const nodeRow = resolveSymbolNode(db, symbol);
         if (!nodeRow) continue; // not found in this repo — not an error, just no result
         const edgeRows = fetchNeighborEdges(db, nodeRow.id);
-        results.push({
+        const node: ContextNode = {
           repo: repoName,
-          node: {
-            repo: repoName,
-            id: nodeRow.id,
-            kind: nodeRow.kind,
-            name: nodeRow.name,
-            qualified_name: nodeRow.qualified_name,
-            file_path: nodeRow.file_path,
-            start_line: nodeRow.start_line,
-            end_line: nodeRow.end_line,
-            signature: nodeRow.signature,
-          },
-          neighbors: groupByKind(repoName, edgeRows),
-        });
+          id: nodeRow.id,
+          kind: nodeRow.kind,
+          name: nodeRow.name,
+          qualified_name: nodeRow.qualified_name,
+          file_path: nodeRow.file_path,
+          start_line: nodeRow.start_line,
+          end_line: nodeRow.end_line,
+          signature: nodeRow.signature,
+        };
+        const neighbors = groupByKind(repoName, edgeRows);
+        attachTicketRefs(db, [node, ...Object.values(neighbors).flat().map((e) => e.node)]);
+        results.push({ repo: repoName, node, neighbors });
       } finally {
         db.close();
       }
